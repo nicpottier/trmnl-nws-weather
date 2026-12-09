@@ -63,3 +63,59 @@ func runCenter(r [2]int, n int) float64 {
 	x := float64(r[0]+r[1]+1) / 2 / float64(n) * 100
 	return math.Round(math.Min(96, math.Max(4, x))*10) / 10
 }
+
+// A storm is split at a lull, measured against the smaller peak on either side: a single 6-hour
+// block under stormDryBlock of it (all but dry), or 12 hours or more under stormValley of it.
+// Shorter or shallower lulls are a storm catching its breath.
+const (
+	stormDryBlock = 0.05
+	stormValley   = 0.2
+)
+
+// splitStorms splits runs where measured blocks give way to forecast ones, then at their clearest
+// lulls (see stormValley), deepest first, so each storm's label sits under one wave of weather.
+func splitStorms(spans [][2]int, water []float64, measured []bool) [][2]int {
+	out := [][2]int{}
+	for _, r := range spans {
+		from := r[0]
+		for k := r[0] + 1; k <= r[1]; k++ {
+			if measured[k] != measured[k-1] {
+				out = append(out, splitAtLulls([2]int{from, k - 1}, water)...)
+				from = k
+			}
+		}
+		out = append(out, splitAtLulls([2]int{from, r[1]}, water)...)
+	}
+	return out
+}
+
+func splitAtLulls(r [2]int, water []float64) [][2]int {
+	peak := func(from, to int) float64 {
+		p := 0.0
+		for k := from; k <= to; k++ {
+			p = math.Max(p, water[k])
+		}
+		return p
+	}
+	best, depth := -1, 1.0
+	for k := r[0] + 1; k < r[1]; k++ {
+		side := math.Min(peak(r[0], k-1), peak(k+1, r[1]))
+		if side <= 0 {
+			continue
+		}
+		d := water[k] / side
+		low := func(j int) bool { return j != k && j >= r[0] && j <= r[1] && water[j]/side < stormValley }
+		if (d < stormDryBlock || (d < stormValley && (low(k-1) || low(k+1)))) && d < depth {
+			best, depth = k, d
+		}
+	}
+	if best < 0 {
+		return [][2]int{r}
+	}
+	// The lull itself goes with whichever side it's closer to in amount.
+	cut := best
+	if water[best-1] < water[best+1] {
+		cut = best - 1
+	}
+	return append(splitAtLulls([2]int{r[0], cut}, water), splitAtLulls([2]int{cut + 1, r[1]}, water)...)
+}

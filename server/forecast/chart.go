@@ -363,6 +363,18 @@ func (c *Chart) fillBars(grid *GridData, days []Day, start, end, today, now time
 		return s, len(s.Labels) > 0
 	}
 	spans := joinRuns(runs(len(buckets), func(k int) bool { return buckets[k].snow >= minSnow || buckets[k].rain >= minRain }), stormMaxLull)
+	// What fell and what's to come are told apart, and a long wet stretch is split at its clear lulls
+	// (compared as water, snow at 10:1).
+	snowWater := 0.1
+	if units == "si" {
+		snowWater = 1 // cm of snow to mm of water
+	}
+	water := make([]float64, len(buckets))
+	measured := make([]bool, len(buckets))
+	for k, b := range buckets {
+		water[k], measured[k] = b.snow*snowWater+b.rain, b.observed
+	}
+	spans = splitStorms(spans, water, measured)
 	labeled := [][2]int{}
 	for _, r := range spans {
 		if _, ok := label(r); !ok {

@@ -852,6 +852,18 @@ func TestStorms(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("storms = %+v, want %+v", got, want)
 	}
+	// A clear lull splits a long wet stretch: a 12-hour dip to a tenth of the peaks...
+	got = build(5, map[int]float64{0: 0.30, 1: 0.40, 2: 0.03, 3: 0.02, 4: 0.30, 5: 0.20})
+	want = []Storm{{X: 7.5, Labels: []string{"0.73″"}}, {X: 22.5, Labels: []string{"0.52″"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("12-hour lull: storms = %+v, want %+v", got, want)
+	}
+	// ...or a single all-but-dry block between two big waves.
+	got = build(5, map[int]float64{0: 0.30, 1: 0.40, 2: 0.01, 3: 0.50, 4: 0.30})
+	want = []Storm{{X: 5, Labels: []string{"0.70″"}}, {X: 17.5, Labels: []string{"0.81″"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("dry block: storms = %+v, want %+v", got, want)
+	}
 	// A light storm on its own isn't labeled.
 	if got := build(3, map[int]float64{0: 0.04}); len(got) != 0 {
 		t.Errorf("light storm = %+v", got)
